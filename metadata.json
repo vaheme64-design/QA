@@ -1,0 +1,6 @@
+{
+  "name": "سامانه جامع مدیریت کیفیت",
+  "description": "اسکن هوشمند پوشه‌های گوگل درایو و طراحی و پیاده‌سازی سیستم جامع تضمین و مدیریت کیفیت (ISO 9001:2015) با قابلیت توسعه ماژولار.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
