@@ -9,17 +9,15 @@ import {
   YAxis,
 } from 'recharts';
 import {
-  ArrowLeft,
   ArrowUpLeft,
   CalendarPlus,
   Check,
   CheckCircle2,
   Compass,
+  Download,
   Edit3,
-  GitBranch,
   Plus,
   Printer,
-  RefreshCw,
   ShieldCheck,
   Target,
   Trash2,
@@ -42,8 +40,9 @@ import type {
   SwotItem,
   TowsQuadrant,
 } from '../types/qms';
-import { generateId } from '../services/qmsStore';
+import { exportRowsToCsv, generateId } from '../services/qmsStore';
 import { computeProjectProgress, MspGanttSection } from './MspGanttSection';
+import { BpmFlowStudio } from './BpmFlowStudio';
 
 interface StrategyGovernanceViewProps {
   strategyData: StrategicWorkspaceData;
@@ -161,14 +160,30 @@ export function StrategyGovernanceView({
   const [swotImpact, setSwotImpact] = useState<SwotItem['impact']>('بالا');
   const [swotSource, setSwotSource] = useState('');
 
-  // Strategy add modal
+  // Strategy add/edit modal
   const [showStrategyModal, setShowStrategyModal] = useState(false);
+  const [editingStrategyId, setEditingStrategyId] = useState<string | null>(null);
   const [strTitle, setStrTitle] = useState('');
   const [strDesc, setStrDesc] = useState('');
   const [strQuad, setStrQuad] = useState<TowsQuadrant>('SO');
   const [strPersp, setStrPersp] = useState<BscPerspective>('فرآیندهای داخلی');
   const [strMacroId, setStrMacroId] = useState('');
   const [strOwner, setStrOwner] = useState('وحید مهرپور');
+
+  // Macro Goal add/edit modal
+  const [showMacroModal, setShowMacroModal] = useState(false);
+  const [editingMacroId, setEditingMacroId] = useState<string | null>(null);
+  const [mCode, setMCode] = useState('');
+  const [mTitle, setMTitle] = useState('');
+  const [mPersp, setMPersp] = useState<BscPerspective>('فرآیندهای داخلی');
+  const [mHorizon, setMHorizon] = useState<MacroGoalItem['horizon']>('بلندمدت (۳ تا ۵ ساله)');
+  const [mOwner, setMOwner] = useState('وحید مهرپور');
+  const [mTargetSummary, setMTargetSummary] = useState('');
+  const [mPolicyNos, setMPolicyNos] = useState('');
+  const [confirmDeleteMacroId, setConfirmDeleteMacroId] = useState<string | null>(null);
+
+  // Cascade sub-view (overview vs X-Matrix traceability)
+  const [cascadeSubView, setCascadeSubView] = useState<'cascade' | 'xmatrix'>('cascade');
 
   // Objective add/edit modal
   const [showObjModal, setShowObjModal] = useState(false);
@@ -249,6 +264,16 @@ export function StrategyGovernanceView({
       avgProjectPct,
     };
   }, [activePlan]);
+
+  const projectCountByBpmId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of activePlan.projects) {
+      if (p.bpmId) {
+        map.set(p.bpmId, (map.get(p.bpmId) || 0) + 1);
+      }
+    }
+    return map;
+  }, [activePlan.projects]);
 
   // BSC Chart Data
   const bscChartData = useMemo(() => {
@@ -398,27 +423,229 @@ export function StrategyGovernanceView({
   };
 
   // Strategy handlers
-  const handleAddStrategy = (e: React.FormEvent) => {
+  const openAddStrategy = () => {
+    setEditingStrategyId(null);
+    setStrTitle('');
+    setStrDesc('');
+    setStrQuad('SO');
+    setStrPersp('فرآیندهای داخلی');
+    setStrMacroId(activePlan.macroGoals[0]?.id || '');
+    setStrOwner('وحید مهرپور');
+    setShowStrategyModal(true);
+  };
+
+  const openEditStrategy = (st: StrategyStatement) => {
+    setEditingStrategyId(st.id);
+    setStrTitle(st.title);
+    setStrDesc(st.description);
+    setStrQuad(st.quadrant);
+    setStrPersp(st.perspective);
+    setStrMacroId(st.macroGoalId);
+    setStrOwner(st.owner);
+    setShowStrategyModal(true);
+  };
+
+  const handleSaveStrategy = (e: React.FormEvent) => {
     e.preventDefault();
     if (!strTitle.trim()) return;
-    const st: StrategyStatement = {
-      id: generateId('str'),
-      code: `STR-${String(activePlan.strategies.length + 1).padStart(2, '0')}`,
-      quadrant: strQuad,
-      title: strTitle.trim(),
-      description: strDesc.trim(),
-      perspective: strPersp,
-      macroGoalId: strMacroId || activePlan.macroGoals[0]?.id || '',
-      owner: strOwner.trim() || 'وحید مهرپور',
-    };
-    updateActivePlan((p) => ({ ...p, strategies: [...p.strategies, st] }));
+    if (editingStrategyId) {
+      updateActivePlan((p) => ({
+        ...p,
+        strategies: p.strategies.map((s) =>
+          s.id === editingStrategyId
+            ? {
+                ...s,
+                quadrant: strQuad,
+                title: strTitle.trim(),
+                description: strDesc.trim(),
+                perspective: strPersp,
+                macroGoalId: strMacroId || s.macroGoalId,
+                owner: strOwner.trim() || 'وحید مهرپور',
+              }
+            : s,
+        ),
+      }));
+      setNotice('استراتژی انتخاب‌شده به‌روزرسانی شد.');
+    } else {
+      const st: StrategyStatement = {
+        id: generateId('str'),
+        code: `STR-${String(activePlan.strategies.length + 1).padStart(2, '0')}`,
+        quadrant: strQuad,
+        title: strTitle.trim(),
+        description: strDesc.trim(),
+        perspective: strPersp,
+        macroGoalId: strMacroId || activePlan.macroGoals[0]?.id || '',
+        owner: strOwner.trim() || 'وحید مهرپور',
+      };
+      updateActivePlan((p) => ({ ...p, strategies: [...p.strategies, st] }));
+      setNotice(`استراتژی جدید (${st.code}) اضافه شد.`);
+    }
     setShowStrategyModal(false);
+    setEditingStrategyId(null);
     setStrTitle('');
     setStrDesc('');
   };
 
   const handleDeleteStrategy = (id: string) => {
     updateActivePlan((p) => ({ ...p, strategies: p.strategies.filter((s) => s.id !== id) }));
+  };
+
+  // Macro Goal CRUD handlers
+  const openAddMacro = () => {
+    setEditingMacroId(null);
+    setMCode(`MG-${String(activePlan.macroGoals.length + 1).padStart(2, '0')}`);
+    setMTitle('');
+    setMPersp('فرآیندهای داخلی');
+    setMHorizon('بلندمدت (۳ تا ۵ ساله)');
+    setMOwner('وحید مهرپور');
+    setMTargetSummary('');
+    setMPolicyNos('1, 2');
+    setShowMacroModal(true);
+  };
+
+  const openEditMacro = (mg: MacroGoalItem) => {
+    setEditingMacroId(mg.id);
+    setMCode(mg.code);
+    setMTitle(mg.title);
+    setMPersp(mg.perspective);
+    setMHorizon(mg.horizon);
+    setMOwner(mg.owner);
+    setMTargetSummary(mg.targetSummary);
+    setMPolicyNos(mg.linkedPolicyNos.join(', '));
+    setShowMacroModal(true);
+  };
+
+  const handleSaveMacro = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mTitle.trim()) return;
+    const policyNos = mPolicyNos
+      .split(/[,،\s]+/)
+      .map((x) => Number(x.trim()))
+      .filter((n) => !Number.isNaN(n) && n > 0);
+    if (editingMacroId) {
+      updateActivePlan((p) => ({
+        ...p,
+        macroGoals: p.macroGoals.map((mg) =>
+          mg.id === editingMacroId
+            ? {
+                ...mg,
+                code: mCode.trim() || mg.code,
+                title: mTitle.trim(),
+                perspective: mPersp,
+                horizon: mHorizon,
+                owner: mOwner.trim() || 'وحید مهرپور',
+                targetSummary: mTargetSummary.trim(),
+                linkedPolicyNos: policyNos,
+              }
+            : mg,
+        ),
+      }));
+      setNotice('هدف کلان با موفقیت ویرایش شد.');
+    } else {
+      const created: MacroGoalItem = {
+        id: generateId('mg'),
+        code: mCode.trim() || `MG-${String(activePlan.macroGoals.length + 1).padStart(2, '0')}`,
+        title: mTitle.trim(),
+        perspective: mPersp,
+        horizon: mHorizon,
+        owner: mOwner.trim() || 'وحید مهرپور',
+        targetSummary: mTargetSummary.trim(),
+        linkedPolicyNos: policyNos,
+      };
+      updateActivePlan((p) => ({ ...p, macroGoals: [...p.macroGoals, created] }));
+      setNotice(`هدف کلان جدید (${created.code}) ثبت شد.`);
+    }
+    setShowMacroModal(false);
+    setEditingMacroId(null);
+  };
+
+  const handleDeleteMacro = (id: string) => {
+    updateActivePlan((p) => ({
+      ...p,
+      macroGoals: p.macroGoals.filter((mg) => mg.id !== id),
+    }));
+    setConfirmDeleteMacroId(null);
+    setNotice('هدف کلان حذف شد.');
+  };
+
+  const handleExportXMatrixCsv = () => {
+    const headers = [
+      'هدف کلان',
+      'منظر BSC',
+      'استراتژی (TOWS)',
+      'هدف جزئی',
+      'شاخص رسیدن / KPI',
+      'تحقق %',
+      'تحول BPM مرتبط',
+      'پروژه MSP / برنامه عملیاتی',
+      'مسئول',
+    ];
+    const rows: string[][] = [];
+    for (const mg of activePlan.macroGoals) {
+      const mgStrs = activePlan.strategies.filter((s) => s.macroGoalId === mg.id);
+      const mgObjs = activePlan.objectives.filter((o) => o.macroGoalId === mg.id);
+      if (mgStrs.length === 0 && mgObjs.length === 0) {
+        rows.push([`${mg.code} - ${mg.title}`, mg.perspective, '—', '—', mg.targetSummary, '—', '—', '—', mg.owner]);
+        continue;
+      }
+      const listedObjIds = new Set<string>();
+      for (const st of mgStrs) {
+        const stObjs = activePlan.objectives.filter((o) => o.strategyId === st.id);
+        const stBpms = activePlan.bpmTransformations.filter((b) => b.linkedStrategyId === st.id);
+        const bpmLabel = stBpms.map((b) => `${b.code} (${b.processCode})`).join(' | ') || '—';
+        if (stObjs.length === 0) {
+          const bpmProjs = activePlan.projects.filter((p) => stBpms.some((b) => b.id === p.bpmId));
+          rows.push([
+            `${mg.code} - ${mg.title}`,
+            mg.perspective,
+            `${st.code} - ${st.title}`,
+            '—',
+            '—',
+            '—',
+            bpmLabel,
+            bpmProjs.map((p) => `${p.code} (${computeProjectProgress(p)}%)`).join(' | ') || '—',
+            st.owner,
+          ]);
+        } else {
+          for (const obj of stObjs) {
+            listedObjIds.add(obj.id);
+            const linkedKpi = obj.linkedKpiId ? kpis.find((k) => k.id === obj.linkedKpiId) : undefined;
+            const att = computeObjectiveAttainment(obj, kpis);
+            const objProjs = activePlan.projects.filter(
+              (p) => p.objectiveId === obj.id || stBpms.some((b) => b.id === p.bpmId),
+            );
+            rows.push([
+              `${mg.code} - ${mg.title}`,
+              obj.perspective,
+              `${st.code} - ${st.title}`,
+              `${obj.code} - ${obj.title}`,
+              linkedKpi ? `${linkedKpi.code} · ${obj.metricName}` : obj.metricName,
+              att !== null ? `${att}%` : '—',
+              bpmLabel,
+              objProjs.map((p) => `${p.code} (${computeProjectProgress(p)}%)`).join(' | ') || '—',
+              obj.owner,
+            ]);
+          }
+        }
+      }
+      for (const obj of mgObjs) {
+        if (listedObjIds.has(obj.id)) continue;
+        const att = computeObjectiveAttainment(obj, kpis);
+        const objProjs = activePlan.projects.filter((p) => p.objectiveId === obj.id);
+        rows.push([
+          `${mg.code} - ${mg.title}`,
+          obj.perspective,
+          '—',
+          `${obj.code} - ${obj.title}`,
+          obj.metricName,
+          att !== null ? `${att}%` : '—',
+          '—',
+          objProjs.map((p) => `${p.code} (${computeProjectProgress(p)}%)`).join(' | ') || '—',
+          obj.owner,
+        ]);
+      }
+    }
+    exportRowsToCsv(`Strategy-XMatrix-${activePlan.year}.csv`, headers, rows);
   };
 
   // Objective handlers
@@ -1246,10 +1473,7 @@ export function StrategyGovernanceView({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setStrMacroId(activePlan.macroGoals[0]?.id || '');
-                  setShowStrategyModal(true);
-                }}
+                onClick={openAddStrategy}
                 className="px-3.5 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg inline-flex items-center gap-1 cursor-pointer print:hidden"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -1277,13 +1501,24 @@ export function StrategyGovernanceView({
                       <span className="truncate">
                         {st.perspective} {mg ? `· ${mg.code}` : ''}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteStrategy(st.id)}
-                        className="text-slate-400 hover:text-red-700 cursor-pointer print:hidden"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="inline-flex items-center gap-1 print:hidden">
+                        <button
+                          type="button"
+                          onClick={() => openEditStrategy(st)}
+                          className="p-1 text-slate-400 hover:text-slate-900 cursor-pointer"
+                          title="ویرایش استراتژی"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStrategy(st.id)}
+                          className="p-1 text-slate-400 hover:text-red-700 cursor-pointer"
+                          title="حذف استراتژی"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1296,44 +1531,377 @@ export function StrategyGovernanceView({
       {/* TAB 3: Macro Goals (BSC), Strategies & Time-Bound SMART Objectives (Hoshin Kanri Cascade) */}
       {activeTab === 'cascade' && (
         <div className="space-y-6">
-          {/* 4-Perspective BSC Chart + Macro Goals Table */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-              <h3 className="text-sm font-bold text-slate-900">
-                اهداف کلان هفت‌گانه در ۴ منظر کارت امتیازی متوازن (Balanced Scorecard)
-              </h3>
+          {/* Sub-view switcher: Standard Cascade vs X-Matrix Traceability */}
+          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1">
+              <button
+                type="button"
+                onClick={() => setCascadeSubView('cascade')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  cascadeSubView === 'cascade'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                نمای کارت امتیازی (BSC) و اهداف جزئی
+              </button>
+              <button
+                type="button"
+                onClick={() => setCascadeSubView('xmatrix')}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
+                  cascadeSubView === 'xmatrix'
+                    ? 'bg-slate-900 text-white'
+                    : 'text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                ماتریس هم‌راستایی X-Matrix (ردیابی زنجیره‌ای)
+              </button>
+            </div>
+            {cascadeSubView === 'xmatrix' && (
+              <button
+                type="button"
+                onClick={handleExportXMatrixCsv}
+                className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                خروجی CSV ماتریس هم‌راستایی
+              </button>
+            )}
+          </div>
+
+          {cascadeSubView === 'xmatrix' ? (
+            <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200">
+                <h3 className="text-sm font-bold text-slate-900">
+                  ماتریس هم‌راستایی استراتژیک (Hoshin Kanri X-Matrix · سال {activePlan.year})
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  ردیابی کامل زنجیره از هدف کلان ← استراتژی ← هدف جزئی ← شاخص KPI ← تحول BPM (AS-IS/TO-BE) ← پروژه MSP / برنامه عملیاتی
+                </p>
+              </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs text-right">
+                <table className="w-full text-xs text-right min-w-[920px]">
                   <thead>
-                    <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="py-2 pl-2 font-medium">کد</th>
-                      <th className="py-2 pl-2 font-medium">منظر BSC</th>
-                      <th className="py-2 pl-2 font-medium">هدف کلان و چشم‌انداز تحقق</th>
-                      <th className="py-2 font-medium">افق</th>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                      <th className="py-2.5 px-3 font-medium">هدف کلان (BSC)</th>
+                      <th className="py-2.5 px-3 font-medium">استراتژی (TOWS)</th>
+                      <th className="py-2.5 px-3 font-medium">هدف جزئی</th>
+                      <th className="py-2.5 px-3 font-medium">شاخص رسیدن / KPI</th>
+                      <th className="py-2.5 px-2 font-medium text-center">تحقق</th>
+                      <th className="py-2.5 px-3 font-medium">تحول BPM</th>
+                      <th className="py-2.5 px-3 font-medium">پروژه‌های MSP متصل</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {activePlan.macroGoals.map((mg) => (
-                      <tr key={mg.id}>
-                        <td className="py-2.5 pl-2 font-mono font-bold text-teal-700 whitespace-nowrap">
-                          {mg.code}
-                        </td>
-                        <td className="py-2.5 pl-2 font-medium text-slate-700 whitespace-nowrap">
-                          {mg.perspective}
-                        </td>
-                        <td className="py-2.5 pl-2">
-                          <div className="font-semibold text-slate-900">{mg.title}</div>
-                          <div className="text-[11px] text-slate-500">{mg.targetSummary}</div>
-                        </td>
-                        <td className="py-2.5 text-[11px] text-slate-500 whitespace-nowrap">
-                          {mg.horizon}
-                        </td>
-                      </tr>
-                    ))}
+                    {activePlan.macroGoals.flatMap((mg) => {
+                      const mgObjs = activePlan.objectives.filter((o) => o.macroGoalId === mg.id);
+                      const mgStrs = activePlan.strategies.filter((s) => s.macroGoalId === mg.id);
+                      if (mgObjs.length === 0 && mgStrs.length === 0) {
+                        return [
+                          <tr key={mg.id} className="hover:bg-slate-50/60">
+                            <td className="py-3 px-3">
+                              <span className="font-mono font-bold text-teal-700 ml-1">{mg.code}</span>
+                              <span className="font-semibold text-slate-900">{mg.title}</span>
+                              <div className="text-[10px] text-slate-500 mt-0.5">{mg.perspective}</div>
+                            </td>
+                            <td colSpan={6} className="py-3 px-3 text-slate-400">
+                              هنوز استراتژی یا هدف جزئی برای این هدف کلان تعریف نشده است.
+                            </td>
+                          </tr>,
+                        ];
+                      }
+                      const usedObjIds = new Set<string>();
+                      const out: React.ReactElement[] = [];
+                      mgStrs.forEach((st) => {
+                        const stObjs = activePlan.objectives.filter((o) => o.strategyId === st.id);
+                        const stBpms = activePlan.bpmTransformations.filter(
+                          (b) => b.linkedStrategyId === st.id,
+                        );
+                        if (stObjs.length === 0) {
+                          const linkedProjs = activePlan.projects.filter((p) =>
+                            stBpms.some((b) => b.id === p.bpmId),
+                          );
+                          out.push(
+                            <tr key={`${mg.id}-${st.id}`} className="hover:bg-slate-50/60 align-top">
+                              <td className="py-3 px-3">
+                                <span className="font-mono font-bold text-teal-700 ml-1">{mg.code}</span>
+                                <span className="font-semibold text-slate-900">{mg.title}</span>
+                                <div className="text-[10px] text-slate-500 mt-0.5">{mg.perspective}</div>
+                              </td>
+                              <td className="py-3 px-3">
+                                <span className="font-mono font-bold text-slate-700 ml-1">{st.code}</span>
+                                <span className="text-slate-800">{st.title}</span>
+                              </td>
+                              <td className="py-3 px-3 text-slate-400">—</td>
+                              <td className="py-3 px-3 text-slate-400">—</td>
+                              <td className="py-3 px-2 text-center font-mono text-slate-400">—</td>
+                              <td className="py-3 px-3">
+                                {stBpms.length > 0 ? (
+                                  <div className="space-y-1">
+                                    {stBpms.map((b) => (
+                                      <button
+                                        key={b.id}
+                                        type="button"
+                                        onClick={() => setActiveTab('bpm')}
+                                        className="block text-right font-mono text-teal-700 hover:underline cursor-pointer"
+                                      >
+                                        {b.code} · {b.processCode}
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3">
+                                {linkedProjs.length > 0 ? (
+                                  <div className="space-y-1">
+                                    {linkedProjs.map((pr) => (
+                                      <button
+                                        key={pr.id}
+                                        type="button"
+                                        onClick={() => setActiveTab('projects')}
+                                        className="block text-right text-slate-800 hover:text-teal-700 cursor-pointer"
+                                      >
+                                        <span className="font-mono font-bold">{pr.code}</span>{' '}
+                                        <span className="text-[10px] font-mono text-teal-700">
+                                          ({computeProjectProgress(pr)}%)
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+                                ) : (
+                                  <span className="text-slate-400">—</span>
+                                )}
+                              </td>
+                            </tr>,
+                          );
+                        } else {
+                          stObjs.forEach((obj) => {
+                            usedObjIds.add(obj.id);
+                            const att = computeObjectiveAttainment(obj, kpis);
+                            const linkedKpi = obj.linkedKpiId
+                              ? kpis.find((k) => k.id === obj.linkedKpiId)
+                              : undefined;
+                            const objProjs = activePlan.projects.filter(
+                              (p) => p.objectiveId === obj.id || stBpms.some((b) => b.id === p.bpmId),
+                            );
+                            out.push(
+                              <tr key={`${mg.id}-${st.id}-${obj.id}`} className="hover:bg-slate-50/60 align-top">
+                                <td className="py-3 px-3">
+                                  <span className="font-mono font-bold text-teal-700 ml-1">{mg.code}</span>
+                                  <span className="font-semibold text-slate-900">{mg.title}</span>
+                                  <div className="text-[10px] text-slate-500 mt-0.5">{mg.perspective}</div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span className="font-mono font-bold text-slate-700 ml-1">{st.code}</span>
+                                  <span className="text-slate-800">{st.title}</span>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span className="font-mono font-bold text-slate-700 ml-1">{obj.code}</span>
+                                  <span className="text-slate-800">{obj.title}</span>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <div className="text-slate-800">{obj.metricName}</div>
+                                  {linkedKpi && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onOpenKpi(linkedKpi.id)}
+                                      className="font-mono text-[10px] text-teal-700 hover:underline cursor-pointer"
+                                    >
+                                      {linkedKpi.code}
+                                    </button>
+                                  )}
+                                </td>
+                                <td className="py-3 px-2 text-center font-mono font-bold tabular-nums">
+                                  {att !== null ? (
+                                    <span
+                                      className={
+                                        att >= 80
+                                          ? 'text-emerald-700'
+                                          : att >= 50
+                                          ? 'text-amber-700'
+                                          : 'text-red-700'
+                                      }
+                                    >
+                                      {att}%
+                                    </span>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3">
+                                  {stBpms.length > 0 ? (
+                                    <div className="space-y-1">
+                                      {stBpms.map((b) => (
+                                        <button
+                                          key={b.id}
+                                          type="button"
+                                          onClick={() => setActiveTab('bpm')}
+                                          className="block text-right font-mono text-teal-700 hover:underline cursor-pointer"
+                                        >
+                                          {b.code} · {b.processCode}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3">
+                                  {objProjs.length > 0 ? (
+                                    <div className="space-y-1">
+                                      {objProjs.map((pr) => (
+                                        <button
+                                          key={pr.id}
+                                          type="button"
+                                          onClick={() => setActiveTab('projects')}
+                                          className="block text-right text-slate-800 hover:text-teal-700 cursor-pointer"
+                                        >
+                                          <span className="font-mono font-bold">{pr.code}</span>{' '}
+                                          <span className="text-[10px] font-mono text-teal-700">
+                                            ({computeProjectProgress(pr)}%)
+                                          </span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <span className="text-slate-400">—</span>
+                                  )}
+                                </td>
+                              </tr>,
+                            );
+                          });
+                        }
+                      });
+                      mgObjs.forEach((obj) => {
+                        if (usedObjIds.has(obj.id)) return;
+                        const att = computeObjectiveAttainment(obj, kpis);
+                        const objProjs = activePlan.projects.filter((p) => p.objectiveId === obj.id);
+                        out.push(
+                          <tr key={`${mg.id}-direct-${obj.id}`} className="hover:bg-slate-50/60 align-top">
+                            <td className="py-3 px-3">
+                              <span className="font-mono font-bold text-teal-700 ml-1">{mg.code}</span>
+                              <span className="font-semibold text-slate-900">{mg.title}</span>
+                              <div className="text-[10px] text-slate-500 mt-0.5">{mg.perspective}</div>
+                            </td>
+                            <td className="py-3 px-3 text-slate-400">—</td>
+                            <td className="py-3 px-3">
+                              <span className="font-mono font-bold text-slate-700 ml-1">{obj.code}</span>
+                              <span className="text-slate-800">{obj.title}</span>
+                            </td>
+                            <td className="py-3 px-3 text-slate-800">{obj.metricName}</td>
+                            <td className="py-3 px-2 text-center font-mono font-bold tabular-nums">
+                              {att !== null ? `${att}%` : '—'}
+                            </td>
+                            <td className="py-3 px-3 text-slate-400">—</td>
+                            <td className="py-3 px-3">
+                              {objProjs.length > 0 ? (
+                                objProjs.map((pr) => (
+                                  <div key={pr.id} className="font-mono text-slate-700">
+                                    {pr.code} ({computeProjectProgress(pr)}%)
+                                  </div>
+                                ))
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
+                            </td>
+                          </tr>,
+                        );
+                      });
+                      return out;
+                    })}
                   </tbody>
                 </table>
               </div>
             </section>
+          ) : (
+            <>
+              {/* 4-Perspective BSC Chart + Macro Goals Table (with full CRUD) */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <section className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-slate-900">
+                      اهداف کلان در ۴ منظر کارت امتیازی متوازن (Balanced Scorecard)
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={openAddMacro}
+                      className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg inline-flex items-center gap-1 cursor-pointer print:hidden"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      افزودن هدف کلان
+                    </button>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-xs text-right">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-500">
+                          <th className="py-2 pl-2 font-medium">کد</th>
+                          <th className="py-2 pl-2 font-medium">منظر BSC</th>
+                          <th className="py-2 pl-2 font-medium">هدف کلان و چشم‌انداز تحقق</th>
+                          <th className="py-2 pl-2 font-medium">افق</th>
+                          <th className="py-2 font-medium text-center print:hidden">عملیات</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {activePlan.macroGoals.map((mg) => (
+                          <tr key={mg.id} className="hover:bg-slate-50/70">
+                            <td className="py-2.5 pl-2 font-mono font-bold text-teal-700 whitespace-nowrap">
+                              {mg.code}
+                            </td>
+                            <td className="py-2.5 pl-2 font-medium text-slate-700 whitespace-nowrap">
+                              {mg.perspective}
+                            </td>
+                            <td className="py-2.5 pl-2">
+                              <div className="font-semibold text-slate-900">{mg.title}</div>
+                              <div className="text-[11px] text-slate-500">{mg.targetSummary}</div>
+                              <div className="text-[10px] text-slate-400 mt-0.5">
+                                مسئول: {mg.owner}
+                                {mg.linkedPolicyNos.length > 0
+                                  ? ` · بند خط‌مشی: ${mg.linkedPolicyNos.join('، ')}`
+                                  : ''}
+                              </div>
+                            </td>
+                            <td className="py-2.5 pl-2 text-[11px] text-slate-500 whitespace-nowrap">
+                              {mg.horizon}
+                            </td>
+                            <td className="py-2.5 text-center whitespace-nowrap print:hidden">
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditMacro(mg)}
+                                  className="p-1 text-slate-400 hover:text-slate-900 rounded cursor-pointer"
+                                  title="ویرایش هدف کلان"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {confirmDeleteMacroId === mg.id ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteMacro(mg.id)}
+                                    className="px-1.5 py-0.5 text-[10px] font-semibold text-white bg-red-600 rounded cursor-pointer"
+                                  >
+                                    حذف
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteMacroId(mg.id)}
+                                    className="p-1 text-slate-400 hover:text-red-700 rounded cursor-pointer"
+                                    title="حذف هدف کلان"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
 
             <section className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-5 space-y-3">
               <div>
@@ -1498,203 +2066,28 @@ export function StrategyGovernanceView({
               })}
             </div>
           </section>
+            </>
+          )}
         </div>
       )}
 
-      {/* TAB 4: BPM Process Modeling (AS-IS -> Gap -> TO-BE -> Continuous Improvement Cycle) */}
+      {/* TAB 4: Detailed BPM Flow & Gap Analysis Studio (AS-IS <-> TO-BE) */}
       {activeTab === 'bpm' && (
-        <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="space-y-0.5">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <GitBranch className="w-4 h-4 text-teal-700" />
-                مدیریت فرآیندهای کسب‌وکار (BPM): مدل‌سازی AS-IS، تحلیل شکاف و طراحی TO-BE
-              </h3>
-              <p className="text-xs text-slate-500">
-                گلوگاه‌های وضع موجود (AS-IS) مستقیماً به نقاط ضعف SWOT ارسال می‌شوند و پس از اجرای برنامه عملیاتی، وضعیت TO-BE به AS-IS چرخه بعدی ارتقاء می‌یابد.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={openAddBpm}
-              className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer print:hidden"
-            >
-              <Plus className="w-4 h-4" />
-              ثبت تحول فرآیند (AS-IS / TO-BE)
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            {activePlan.bpmTransformations.map((bpm) => {
-              const linkedStr = activePlan.strategies.find((s) => s.id === bpm.linkedStrategyId);
-              const linkedProjects = activePlan.projects.filter((p) => p.bpmId === bpm.id);
-              return (
-                <article
-                  key={bpm.id}
-                  className="bg-white border border-slate-200 rounded-xl overflow-hidden"
-                >
-                  {/* BPM Card Header */}
-                  <div className="bg-slate-50 border-b border-slate-200 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-mono font-bold text-teal-700">{bpm.code}</span>
-                      <span className="text-slate-300">·</span>
-                      <button
-                        type="button"
-                        onClick={() => onOpenProcess(bpm.processId)}
-                        className="font-bold text-slate-900 hover:text-teal-700 cursor-pointer"
-                      >
-                        {bpm.processCode} — {bpm.processName}
-                      </button>
-                      <span className="text-slate-300">·</span>
-                      <span className="font-mono text-[11px] text-slate-500">
-                        چرخه بهبود #{bpm.cycleNumber}
-                      </span>
-                      {linkedStr && (
-                        <span className="font-mono text-[11px] text-teal-700">
-                          استراتژی: {linkedStr.code}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 print:hidden">
-                      <select
-                        value={bpm.status}
-                        onChange={(e) =>
-                          updateActivePlan((p) => ({
-                            ...p,
-                            bpmTransformations: p.bpmTransformations.map((item) =>
-                              item.id === bpm.id
-                                ? { ...item, status: e.target.value as BpmStageStatus }
-                                : item,
-                            ),
-                          }))
-                        }
-                        className="text-xs font-semibold bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-slate-800"
-                      >
-                        {BPM_STAGES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
-
-                      <button
-                        type="button"
-                        onClick={() => handleCreateProjectFromBpm(bpm)}
-                        className="px-2.5 py-1 text-xs font-semibold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg cursor-pointer"
-                      >
-                        + تعریف پروژه MSP ({linkedProjects.length})
-                      </button>
-
-                      {bpm.status === 'پیاده‌سازی‌شده (TO-BE جدید)' && (
-                        <button
-                          type="button"
-                          onClick={() => handlePromoteToBeToAsIs(bpm)}
-                          className="px-2.5 py-1 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                          title="تبدیل وضعیت TO-BE تکمیل‌شده به AS-IS جدید برای چرخه بعدی بهبود مستمر"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" />
-                          تبدیل TO-BE به AS-IS جدید
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => openEditBpm(bpm)}
-                        className="p-1.5 text-slate-500 hover:text-slate-900 hover:bg-white rounded-lg cursor-pointer"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 3-Column Visual Flow: AS-IS -> GAP -> TO-BE */}
-                  <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-                    {/* AS-IS */}
-                    <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-slate-800">
-                          وضعیت موجود (AS-IS)
-                        </span>
-                        <span className="text-[11px] font-mono text-slate-500">
-                          {bpm.asIsMetricLabel}: {bpm.asIsMetricValue}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">{bpm.asIsSummary}</p>
-
-                      {bpm.asIsBottlenecks.length > 0 && (
-                        <div className="space-y-1.5 pt-2 border-t border-slate-200/80">
-                          <div className="text-[11px] font-bold text-red-700">
-                            گلوگاه‌ها و مشکلات (قابل ارسال به ضعف SWOT):
-                          </div>
-                          {bpm.asIsBottlenecks.map((bn, idx) => (
-                            <div
-                              key={idx}
-                              className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700"
-                            >
-                              <span>{bn}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleSendBottleneckToSwot(bpm, bn)}
-                                className="text-[10px] font-semibold text-teal-700 hover:underline whitespace-nowrap shrink-0 cursor-pointer print:hidden"
-                              >
-                                + ارسال به SWOT
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {bpm.asIsWastes.length > 0 && (
-                        <div className="text-[11px] text-slate-600">
-                          <span className="font-semibold text-slate-500">اتلاف‌های Lean: </span>
-                          {bpm.asIsWastes.join(' · ')}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* GAP Arrow */}
-                    <div className="lg:col-span-2 flex flex-col justify-center items-center text-center bg-amber-50/50 border border-amber-200/80 rounded-xl p-3.5 space-y-2">
-                      <ArrowLeft className="w-5 h-5 text-teal-700 hidden lg:block" />
-                      <div className="text-[11px] font-bold text-amber-900">تحلیل شکاف (GAP)</div>
-                      <p className="text-[11px] text-amber-950/80 leading-relaxed">
-                        {bpm.gapSummary || 'شکاف بین وضع موجود و مطلوب را ثبت کنید.'}
-                      </p>
-                    </div>
-
-                    {/* TO-BE */}
-                    <div className="lg:col-span-5 bg-teal-50/40 border border-teal-200/80 rounded-xl p-4 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-teal-900">
-                          وضعیت مطلوب (TO-BE)
-                        </span>
-                        <span className="text-[11px] font-mono font-bold text-teal-800">
-                          هدف: {bpm.toBeTargetMetricValue}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-800 leading-relaxed">
-                        {bpm.toBeSummary || 'طراحی وضعیت مطلوب جدید را وارد کنید.'}
-                      </p>
-
-                      {bpm.toBeImprovements.length > 0 && (
-                        <ul className="space-y-1 text-[11px] text-teal-950 pr-4 list-disc pt-2 border-t border-teal-200/60">
-                          {bpm.toBeImprovements.map((imp, idx) => (
-                            <li key={idx}>{imp}</li>
-                          ))}
-                        </ul>
-                      )}
-
-                      <div className="text-[11px] text-slate-600 pt-1">
-                        <span className="font-semibold">مستندات/روش مرجع: </span>
-                        <span className="font-mono text-teal-800">{bpm.toBeProcedureRef}</span>
-                      </div>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        </div>
+        <BpmFlowStudio
+          items={activePlan.bpmTransformations}
+          processes={processes}
+          strategies={activePlan.strategies}
+          projectCountByBpmId={projectCountByBpmId}
+          onUpdateItems={(nextItems) =>
+            updateActivePlan((p) => ({ ...p, bpmTransformations: nextItems }))
+          }
+          onOpenAddModal={openAddBpm}
+          onOpenEditModal={openEditBpm}
+          onSendBottleneckToSwot={handleSendBottleneckToSwot}
+          onCreateProjectFromBpm={handleCreateProjectFromBpm}
+          onPromoteToBeToAsIs={handlePromoteToBeToAsIs}
+          onOpenProcess={onOpenProcess}
+        />
       )}
 
       {/* TAB 5: Action Plans & Microsoft Project (MSP) WBS / Gantt */}
@@ -1800,15 +2193,17 @@ export function StrategyGovernanceView({
         </div>
       )}
 
-      {/* Strategy Modal */}
+      {/* Strategy Add/Edit Modal */}
       {showStrategyModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
           <form
-            onSubmit={handleAddStrategy}
+            onSubmit={handleSaveStrategy}
             className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-xl"
           >
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900">تعریف استراتژی جدید (TOWS)</h3>
+              <h3 className="text-base font-bold text-slate-900">
+                {editingStrategyId ? 'ویرایش استراتژی (TOWS)' : 'تعریف استراتژی جدید (TOWS)'}
+              </h3>
               <button
                 type="button"
                 onClick={() => setShowStrategyModal(false)}
@@ -2346,6 +2741,121 @@ export function StrategyGovernanceView({
                 className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
               >
                 ذخیره تحول BPM
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Macro Goal Add/Edit Modal */}
+      {showMacroModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveMacro}
+            className="bg-white border border-slate-200 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">
+                {editingMacroId ? 'ویرایش هدف کلان (BSC)' : 'تعریف هدف کلان جدید (BSC)'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMacroModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">کد هدف کلان</label>
+                <input
+                  type="text"
+                  value={mCode}
+                  onChange={(e) => setMCode(e.target.value)}
+                  placeholder="MG-08"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">منظر BSC</label>
+                <select
+                  value={mPersp}
+                  onChange={(e) => setMPersp(e.target.value as BscPerspective)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                >
+                  {BSC_PERSPECTIVES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-span-2">
+                <label className="block text-slate-600 font-medium mb-1">عنوان هدف کلان *</label>
+                <input
+                  type="text"
+                  value={mTitle}
+                  onChange={(e) => setMTitle(e.target.value)}
+                  placeholder="مثال: افزایش بهره‌وری خطوط پرس‌کاری و کاهش ضایعات ورق"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-slate-600 font-medium mb-1">شرح و چشم‌انداز تحقق</label>
+                <textarea
+                  rows={2}
+                  value={mTargetSummary}
+                  onChange={(e) => setMTargetSummary(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">افق زمانی</label>
+                <select
+                  value={mHorizon}
+                  onChange={(e) => setMHorizon(e.target.value as MacroGoalItem['horizon'])}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                >
+                  <option value="بلندمدت (۳ تا ۵ ساله)">بلندمدت (۳ تا ۵ ساله)</option>
+                  <option value="کوتاه‌مدت (یک‌ساله)">کوتاه‌مدت (یک‌ساله)</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-slate-600 font-medium mb-1">مسئول</label>
+                <input
+                  type="text"
+                  value={mOwner}
+                  onChange={(e) => setMOwner(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-slate-600 font-medium mb-1">
+                  شماره بندهای مرتبط خط‌مشی کیفیت OT-016 (با کاما جدا کنید)
+                </label>
+                <input
+                  type="text"
+                  value={mPolicyNos}
+                  onChange={(e) => setMPolicyNos(e.target.value)}
+                  placeholder="مثال: 1, 3, 5"
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 font-mono"
+                />
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowMacroModal(false)}
+                className="px-4 py-2 text-xs text-slate-700 bg-slate-100 rounded-lg cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-xs font-semibold text-white bg-teal-700 hover:bg-teal-800 rounded-lg cursor-pointer"
+              >
+                ذخیره هدف کلان
               </button>
             </div>
           </form>

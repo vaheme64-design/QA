@@ -540,6 +540,41 @@ export type BpmStageStatus =
   | 'در حال انتقال (اجرا)'
   | 'پیاده‌سازی‌شده (TO-BE جدید)';
 
+export interface BpmProcessStep {
+  id: string;
+  order: number;
+  title: string;
+  role: string;
+  durationMin: number;
+  waitMin: number;
+  isValueAdded: boolean;
+  isBottleneck?: boolean;
+  isImproved?: boolean;
+  systemOrDoc?: string;
+  controlPoint?: string;
+  issueNote?: string;
+}
+
+export type BpmGapDimension =
+  | 'فرآیند و جریان کار'
+  | 'فناوری و تجهیزات'
+  | 'مستندات و ردیابی'
+  | 'منابع انسانی و صلاحیت'
+  | 'شاخص و کنترل (KPI)';
+
+export interface BpmGapItem {
+  id: string;
+  dimension: BpmGapDimension;
+  asIsState: string;
+  toBeState: string;
+  severity: 'بحرانی' | 'بالا' | 'متوسط' | 'کم';
+  rootCause: string;
+  actionPlan: string;
+  owner: string;
+  targetDate: string;
+  status: 'باز' | 'در حال اقدام' | 'بسته‌شده';
+}
+
 export interface BpmTransformationItem {
   id: string;
   code: string;
@@ -554,13 +589,16 @@ export interface BpmTransformationItem {
   asIsWastes: string[];
   asIsMetricLabel: string;
   asIsMetricValue: string;
+  asIsSteps?: BpmProcessStep[];
   // Gap
   gapSummary: string;
+  gapItems?: BpmGapItem[];
   // TO-BE
   toBeSummary: string;
   toBeImprovements: string[];
   toBeTargetMetricValue: string;
   toBeProcedureRef: string;
+  toBeSteps?: BpmProcessStep[];
   // Tracking
   owner: string;
   status: BpmStageStatus;

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "vite build && esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js",
-    "start": "node server.js",
+    "start": "node -e \"import('node:fs').then(async fs => { if (!fs.existsSync('./server.js')) { const { execSync } = await import('node:child_process'); execSync('npm run build', { stdio: 'inherit' }); } await import('./server.js'); })\"",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit"
