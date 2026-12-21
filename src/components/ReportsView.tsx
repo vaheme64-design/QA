@@ -96,6 +96,24 @@ export function ReportsView({ workspace }: ReportsViewProps) {
       },
       { بخش: 'تجهیزات کالیبراسیون', مقدار: workspace.calibrationEquipments.length },
       { بخش: 'مطالعات MSA', مقدار: workspace.msaStudies.length },
+      {
+        بخش: `اهداف استراتژیک سال ${workspace.strategyData.activeYear}`,
+        مقدار:
+          workspace.strategyData.plans.find((p) => p.year === workspace.strategyData.activeYear)
+            ?.objectives.length || 0,
+      },
+      {
+        بخش: `تحول فرآیندهای BPM (AS-IS→TO-BE)`,
+        مقدار:
+          workspace.strategyData.plans.find((p) => p.year === workspace.strategyData.activeYear)
+            ?.bpmTransformations.length || 0,
+      },
+      {
+        بخش: `پروژه‌های MSP و برنامه‌های عملیاتی`,
+        مقدار:
+          workspace.strategyData.plans.find((p) => p.year === workspace.strategyData.activeYear)
+            ?.projects.length || 0,
+      },
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'خلاصه اجرایی');
 

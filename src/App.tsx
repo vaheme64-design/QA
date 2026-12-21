@@ -25,6 +25,7 @@ import {
   Ruler,
   BookOpen,
   ListChecks,
+  Compass,
 } from 'lucide-react';
 import {
   googleSignIn,
@@ -54,6 +55,7 @@ import type {
   QmsWorkspaceState,
   ScannedFolderInfo,
   ScarRecord,
+  StrategicWorkspaceData,
   SupplierRecord,
 } from './types/qms';
 import { InitialSetupWizard } from './components/InitialSetupWizard';
@@ -63,6 +65,7 @@ import { SqmView } from './components/SqmView';
 import { CalibrationView } from './components/CalibrationView';
 import { MasterProcedureView } from './components/MasterProcedureView';
 import { DailyTasksView } from './components/DailyTasksView';
+import { StrategyGovernanceView } from './components/StrategyGovernanceView';
 import { ReportsView } from './components/ReportsView';
 import {
   buildKowsarMasterDocuments,
@@ -86,6 +89,7 @@ const CORE_NAV_ITEMS: Array<{
   icon: typeof LayoutDashboard;
 }> = [
   { id: 'tasks', label: 'کارهای روزانه تضمین کیفیت', icon: ListChecks },
+  { id: 'strategy', label: 'طرح تجاری، استراتژی و BPM', icon: Compass },
   { id: 'manual', label: 'رویه جامع سیستم (QMS)', icon: BookOpen },
   { id: 'processes', label: 'نقشه فرآیندها و SIPOC', icon: Network },
   { id: 'kpis', label: 'شاخص‌های کیفیت KPI', icon: Gauge },
@@ -119,7 +123,7 @@ export default function App() {
   const [workspace, setWorkspace] = useState<QmsWorkspaceState>(() =>
     loadWorkspaceState(),
   );
-  const [activeView, setActiveView] = useState<ActiveView>('tasks');
+  const [activeView, setActiveView] = useState<ActiveView>('strategy');
   const [pendingFormId, setPendingFormId] = useState<string | null>(null);
   const [pendingProcessId, setPendingProcessId] = useState<string | null>(null);
   const [pendingKpiId, setPendingKpiId] = useState<string | null>(null);
@@ -657,6 +661,13 @@ export default function App() {
     }));
   };
 
+  const handleUpdateStrategyData = (next: StrategicWorkspaceData) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      strategyData: next,
+    }));
+  };
+
   const handleAddModule = (mod: CustomModuleDef) => {
     setWorkspace((prev) => ({
       ...prev,
@@ -980,6 +991,24 @@ export default function App() {
                 setActiveView('processes');
               }}
               onNavigate={handleNavigate}
+            />
+          )}
+
+          {activeView === 'strategy' && (
+            <StrategyGovernanceView
+              strategyData={workspace.strategyData}
+              processes={workspace.processes}
+              kpis={workspace.kpis}
+              onUpdateStrategyData={handleUpdateStrategyData}
+              onOpenProcess={(processId) => {
+                setPendingProcessId(processId);
+                setActiveView('processes');
+              }}
+              onOpenKpi={(kpiId) => {
+                setPendingKpiId(kpiId || null);
+                setPendingKpiProcessFilterId(null);
+                setActiveView('kpis');
+              }}
             />
           )}
 

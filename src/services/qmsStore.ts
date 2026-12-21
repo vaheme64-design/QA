@@ -4,6 +4,7 @@ import {
   DEFAULT_AUTOMOTIVE_PROCESSES,
 } from './automotiveDefaults';
 import { DEFAULT_KOWSAR_DAILY_TASKS } from './kowsarQmsData';
+import { DEFAULT_STRATEGIC_DATA } from './strategyDefaults';
 
 const STORAGE_KEY = 'qms_workspace_state_v1';
 
@@ -34,6 +35,7 @@ export const EMPTY_WORKSPACE: QmsWorkspaceState = {
   architectMessages: [],
   dailyTasks: DEFAULT_KOWSAR_DAILY_TASKS,
   dailyTaskLogs: {},
+  strategyData: DEFAULT_STRATEGIC_DATA,
 };
 
 export function loadWorkspaceState(): QmsWorkspaceState {
@@ -86,6 +88,13 @@ export function loadWorkspaceState(): QmsWorkspaceState {
         parsed.dailyTaskLogs && typeof parsed.dailyTaskLogs === 'object'
           ? parsed.dailyTaskLogs
           : {},
+      strategyData:
+        parsed.strategyData &&
+        parsed.strategyData.identity &&
+        Array.isArray(parsed.strategyData.plans) &&
+        parsed.strategyData.plans.length > 0
+          ? parsed.strategyData
+          : DEFAULT_STRATEGIC_DATA,
     };
   } catch {
     return EMPTY_WORKSPACE;

@@ -44,7 +44,7 @@ export interface MasterChapterItem {
   refForms: string[];
   summary: string;
   keyControls: string[];
-  linkedView?: 'processes' | 'kpis' | 'ncr' | 'sqm' | 'calibration' | 'audits' | 'documents' | 'forms' | 'reports';
+  linkedView?: 'strategy' | 'processes' | 'kpis' | 'ncr' | 'sqm' | 'calibration' | 'audits' | 'documents' | 'forms' | 'reports';
   linkedViewLabel?: string;
 }
 
@@ -54,18 +54,18 @@ export const MASTER_PROCEDURE_CHAPTERS: MasterChapterItem[] = [
     chapterNo: 'فصل ۱',
     title: 'راهبری، طرح تجاری و چشم‌انداز سازمان',
     clauses: 'IATF 4.1 · 4.2 · 5.1 · 6.2',
-    refProcedures: ['PS-005', 'PS-009-03'],
-    refForms: ['FR-200', 'FR-294'],
+    refProcedures: ['PS-005-02', 'OT-016', 'PS-009-03'],
+    refForms: ['FR-289', 'FR-200', 'FR-294'],
     summary:
-      'تعیین جهت‌گیری استراتژیک، هدف بنیادین، هفت هدف کلان، ارزش‌های چهارگانه و افق پنج‌ساله (کسب گرید A در ساخت پالت‌های فلزی و جایگاه بزرگ‌ترین تولیدکننده کشور).',
+      'تعیین چشم‌انداز، مأموریت، خط‌مشی کیفیت (OT-016)، تحلیل SWOT/TOWS، اهداف کلان (BSC)، اهداف جزئی زمان‌بندی‌شده، مدل‌سازی BPM (AS-IS به TO-BE) و پروژه‌های MSP.',
     keyControls: [
-      'تدوین اهداف کوتاه‌مدت (یک‌ساله) و بلندمدت (۳ تا ۵ ساله) در قالب طرح تجاری',
-      'اصل عدم قربانی کردن کیفیت به پای کمیت یا صرفه‌جویی‌های کوتاه‌مدت',
-      'تعریف پروژه‌های اجرایی توسط مدیران و پایش در جلسات ادواری و بازنگری مدیریت',
-      'پیوند مستقیم تحلیل محیطی SWOT با اهداف کمی کیفیت و ماتریس ریسک',
+      'تدوین اهداف کوتاه‌مدت (یک‌ساله) و بلندمدت (۳ تا ۵ ساله) در قالب طرح تجاری (PS-005-02)',
+      'مدل‌سازی وضع موجود (AS-IS) و طراحی وضع مطلوب (TO-BE) با چرخه انتقال سالانه',
+      'تعریف برنامه عملیاتی و پروژه‌های MSP (WBS، گانت و مسیر بحرانی) با شاخص رسیدن',
+      'پیوند مستقیم تحلیل SWOT و گلوگاه‌های AS-IS با اهداف کمی و بازنگری مدیریت',
     ],
-    linkedView: 'kpis',
-    linkedViewLabel: 'داشبورد شاخص‌های کیفیت KPI',
+    linkedView: 'strategy',
+    linkedViewLabel: 'ورود به طرح تجاری، BPM و MSP',
   },
   {
     id: 'ch2',

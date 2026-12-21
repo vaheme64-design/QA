@@ -471,6 +471,183 @@ export interface QmsWorkspaceState {
   architectMessages: ArchitectMessage[];
   dailyTasks: DailyTaskItem[];
   dailyTaskLogs: Record<string, Record<string, DailyTaskLog>>;
+  strategyData: StrategicWorkspaceData;
+}
+
+export type BscPerspective = 'مالی' | 'مشتری' | 'فرآیندهای داخلی' | 'یادگیری و رشد';
+
+export type SwotCategory = 'S' | 'W' | 'O' | 'T';
+
+export interface SwotItem {
+  id: string;
+  category: SwotCategory;
+  title: string;
+  impact: 'بالا' | 'متوسط' | 'کم';
+  source: string; // e.g., 'تحلیل AS-IS' or 'بازنگری مدیریت'
+  linkedProcessId?: string;
+}
+
+export type TowsQuadrant = 'SO' | 'WO' | 'ST' | 'WT';
+
+export interface StrategyStatement {
+  id: string;
+  code: string;
+  quadrant: TowsQuadrant;
+  title: string;
+  description: string;
+  perspective: BscPerspective;
+  macroGoalId: string;
+  owner: string;
+}
+
+export interface MacroGoalItem {
+  id: string;
+  code: string;
+  title: string;
+  perspective: BscPerspective;
+  horizon: 'بلندمدت (۳ تا ۵ ساله)' | 'کوتاه‌مدت (یک‌ساله)';
+  targetSummary: string;
+  owner: string;
+  linkedPolicyNos: number[];
+}
+
+export interface AnnualObjectiveItem {
+  id: string;
+  code: string;
+  title: string;
+  strategyId: string;
+  macroGoalId: string;
+  perspective: BscPerspective;
+  horizon: 'کوتاه‌مدت (یک‌ساله)' | 'بلندمدت (۳ تا ۵ ساله)';
+  owner: string;
+  startDate: string;
+  dueDate: string;
+  // Reaching Metric (شاخص رسیدن)
+  metricName: string;
+  unit: string;
+  direction: 'higher' | 'lower';
+  baselineValue: number;
+  targetValue: number;
+  currentValue: number | null;
+  linkedKpiId?: string;
+  status: 'برنامه‌ریزی‌شده' | 'در حال اجرا' | 'در معرض خطر' | 'محقق‌شده' | 'منتقل به سال بعد';
+  notes?: string;
+}
+
+export type BpmStageStatus =
+  | 'تحلیل AS-IS'
+  | 'طراحی TO-BE'
+  | 'در حال انتقال (اجرا)'
+  | 'پیاده‌سازی‌شده (TO-BE جدید)';
+
+export interface BpmTransformationItem {
+  id: string;
+  code: string;
+  processId: string;
+  processCode: string;
+  processName: string;
+  linkedStrategyId?: string;
+  cycleNumber: number; // increments when TO-BE becomes new AS-IS
+  // AS-IS
+  asIsSummary: string;
+  asIsBottlenecks: string[];
+  asIsWastes: string[];
+  asIsMetricLabel: string;
+  asIsMetricValue: string;
+  // Gap
+  gapSummary: string;
+  // TO-BE
+  toBeSummary: string;
+  toBeImprovements: string[];
+  toBeTargetMetricValue: string;
+  toBeProcedureRef: string;
+  // Tracking
+  owner: string;
+  status: BpmStageStatus;
+  lastPromotedAt?: string;
+}
+
+export interface MspWbsTask {
+  id: string;
+  wbs: string; // e.g., '1.1', '1.2', '2.1'
+  name: string;
+  startDate: string; // YYYY-MM-DD
+  endDate: string; // YYYY-MM-DD
+  durationDays: number;
+  predecessorWbs?: string; // e.g., '1.1'
+  resource: string;
+  percentComplete: number; // 0-100
+  isMilestone?: boolean;
+  isCritical?: boolean;
+  deliverable?: string;
+}
+
+export type StrategicProjectType = 'پروژه جامع (MSP)' | 'برنامه عملیاتی (Action Plan)';
+
+export interface StrategicProjectItem {
+  id: string;
+  code: string;
+  title: string;
+  projectType: StrategicProjectType;
+  objectiveId?: string;
+  bpmId?: string;
+  processId?: string;
+  owner: string;
+  startDate: string;
+  endDate: string;
+  budgetEstimate?: string;
+  status: 'تعریف‌شده' | 'در حال اجرا' | 'دارای تاخیر' | 'تکمیل‌شده' | 'منتقل به سال بعد';
+  // Reaching Metric (شاخص رسیدن پروژه/اقدام)
+  successMetricName: string;
+  successMetricBaseline: string;
+  successMetricTarget: string;
+  successMetricCurrent: string;
+  progressOverride?: number; // used when WBS tasks list is empty
+  wbsTasks: MspWbsTask[];
+  notes?: string;
+}
+
+export interface OrgIdentityConfig {
+  organizationName: string;
+  fundamentalGoal: string;
+  aspiration: string;
+  mission: string;
+  visionFullText: string;
+  visionFiveYearTarget: string;
+  coreValues: string[];
+  policyCode: string;
+  policyRevision: string;
+  policyDate: string;
+  policyFormCode: string;
+  policyApprover: string;
+  policyItems: string[];
+  businessPlanProcCode: string;
+  businessPlanRev: string;
+  businessPlanPreparedBy: string;
+  businessPlanVerifiedBy: string;
+  businessPlanApprovedBy: string;
+  businessPlanBases: string[];
+}
+
+export interface AnnualStrategyPlan {
+  year: string; // e.g. '1404', '1405'
+  title: string;
+  status: 'پیش‌نویس' | 'مصوب و جاری' | 'بایگانی‌شده';
+  createdAt: string;
+  updatedAt: string;
+  reviewNote: string;
+  swotItems: SwotItem[];
+  macroGoals: MacroGoalItem[];
+  strategies: StrategyStatement[];
+  objectives: AnnualObjectiveItem[];
+  bpmTransformations: BpmTransformationItem[];
+  projects: StrategicProjectItem[];
+}
+
+export interface StrategicWorkspaceData {
+  identity: OrgIdentityConfig;
+  activeYear: string;
+  plans: AnnualStrategyPlan[];
 }
 
 export type TaskCadence = 'روزانه' | 'هفتگی' | 'ماهانه' | 'فصلی';
@@ -512,6 +689,7 @@ export const ISO_9001_CLAUSES = [
 
 export type ActiveView =
   | 'tasks'
+  | 'strategy'
   | 'manual'
   | 'processes'
   | 'kpis'
